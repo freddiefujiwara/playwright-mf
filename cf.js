@@ -137,7 +137,7 @@ const navigateToTargetMonth = async (page, target, logger = console) => {
   let { title, displayed } = await waitForDisplayedMonth(page);
   let clicks = 0;
   while (monthIndex(displayed) !== monthIndex(target)) {
-    if (clicks >= 24) {
+    if (clicks >= 120) {
       throw new Error(
         `Month navigation did not reach ${formatMonth(target)} (stuck at ${formatMonth(displayed)})`
       );
