@@ -153,7 +153,7 @@ describe('property: navigateToTargetMonth', () => {
     await fc.assert(
       fc.asyncProperty(
         yearMonthArb,
-        fc.integer({ min: -120, max: 120 }),
+        fc.integer({ min: -240, max: 240 }),
         async (start, delta) => {
           let current = monthIndexOf(start.year, start.month);
           const targetIdx = current + delta;
