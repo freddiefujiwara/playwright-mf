@@ -220,6 +220,39 @@ Example output shape:
 }
 ```
 
+## Step 5: Get asset history data
+
+After you have `auth.json`, run:
+
+```bash
+node bs-history.js
+```
+
+What happens:
+
+- The script opens the asset history （資産の時系列推移） page in headless Chromium.
+- It downloads the CSV export offered by the page itself (the "CSVファイル" link), decodes it (Shift_JIS), and parses it.
+- It prints a JSON result to **stdout**.
+
+The export covers daily rows for the recent period and month-end rows before that (back to 2014-09). Dates are converted to ISO format (`YYYY-MM-DD`); amounts are numeric yen.
+
+Example output shape:
+
+```json
+{
+  "timestamp": "2024-01-01T00:00:00.000Z",
+  "headers": ["日付", "合計", "預金・現金", "株式(現物)"],
+  "history": [
+    {
+      "date_text": "2024-01-01",
+      "total_yen": 1500,
+      "values": { "合計": 1500, "預金・現金": 1000, "株式(現物)": 500 }
+    }
+  ],
+  "meta": { "rows": 1 }
+}
+```
+
 ## Testing
 
 This project uses `vitest` for testing.
@@ -259,7 +292,7 @@ The tests mock network requests to avoid actual logins and scraping during test 
 - If login fails or the script does not work, try running `node auth.js` again or delete `~/.config/playwright-mf/auth.json` and re-login.
 - If the page layout changes, selectors may fail and you may get an error screenshot.
 
-## Step 5: Update account data
+## Step 6: Update account data
 
 To update specific accounts or all accounts, run:
 
