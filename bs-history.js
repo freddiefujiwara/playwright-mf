@@ -9,7 +9,9 @@
 //   (month-end rows carry the actual last-day date), amounts are plain
 //   integer yen. It covers daily rows for the recent period and
 //   month-end rows before that, back to 2014-09.
-// - history (one row per date, newest first, as exported)
+// - Output is a bare JSON array, one object per row (newest first),
+//   with English keys (see COLUMN_KEYS). The page's "詳細" link column
+//   is not part of the CSV export, so nothing is lost.
 //
 // Usage:
 //   node bs-history.js > history.json
@@ -26,9 +28,22 @@ const {
 } = require("./lib/scrape-utils");
 
 const DATE_HEADER = "日付";
-const TOTAL_HEADER = "合計";
 const HISTORY_URL = "https://moneyforward.com/bs/history";
 const CSV_LINK_SELECTOR = 'a[href$="/bs/history/csv"]';
+
+// Japanese export header -> JSON key. Headers not listed here keep
+// their Japanese name as the key, so a column MoneyForward adds in
+// the future is carried through instead of being dropped silently.
+const COLUMN_KEYS = {
+  日付: "date",
+  合計: "total",
+  "預金・現金": "deposit",
+  "株式(現物)": "stock",
+  投資信託: "fund",
+  暗号資産: "crypto",
+  年金: "pension",
+  ポイント: "point",
+};
 
 // Split one CSV line into fields, honoring double-quoted fields and
 // "" escapes. (The MoneyForward export quotes every field.)
@@ -90,34 +105,25 @@ const normalizeHistoryResult = (raw) => {
   const headers = (raw.headers ?? []).map((header) =>
     normalizeWhitespace(header)
   );
+  const keys = headers.map((header) => COLUMN_KEYS[header] ?? header);
   const dateIndex = headers.indexOf(DATE_HEADER);
-  const amountHeaders = headers.filter((header) => header !== DATE_HEADER);
 
-  const history = (raw.rows ?? [])
+  return (raw.rows ?? [])
     .map((row) => {
       const cells = row ?? [];
       const dateText = normalizeWhitespace(cells[dateIndex] ?? "");
       if (!dateText) return null;
 
-      const values = {};
-      amountHeaders.forEach((header) => {
-        values[header] = parseYen(cells[headers.indexOf(header)] ?? "");
+      const entry = {};
+      headers.forEach((_, index) => {
+        entry[keys[index]] =
+          index === dateIndex
+            ? toIsoDate(dateText)
+            : parseYen(cells[index] ?? "");
       });
-
-      return {
-        date_text: toIsoDate(dateText),
-        total_yen: values[TOTAL_HEADER] ?? null,
-        values,
-      };
+      return entry;
     })
     .filter(Boolean);
-
-  return {
-    timestamp: raw.timestamp,
-    headers,
-    history,
-    meta: { rows: history.length },
-  };
 };
 
 const readDownloadText = async (download, fsModule = fs) => {
@@ -164,10 +170,7 @@ const runHistoryScrape = async ({
     ]);
 
     const csvText = await readDownloadTextFn(download);
-    const rawResult = {
-      timestamp: new Date().toISOString(),
-      ...parseHistoryCsvText(csvText),
-    };
+    const rawResult = parseHistoryCsvText(csvText);
 
     const result = normalizeHistoryResult(rawResult);
 
@@ -175,7 +178,7 @@ const runHistoryScrape = async ({
     logger.log(JSON.stringify(result, null, 2));
 
     logger.error("Data scraping complete");
-    logger.error(`rows=${result.meta.rows}`);
+    logger.error(`rows=${result.length}`);
   } catch (error) {
     logger.error("Error:", error);
     await page.screenshot({ path: "debug-error.png", fullPage: true });
@@ -190,6 +193,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  COLUMN_KEYS,
   buildContextOptions,
   getAuthPaths,
   normalizeHistoryResult,

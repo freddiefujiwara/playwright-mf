@@ -236,21 +236,21 @@ What happens:
 
 The export covers daily rows for the recent period and month-end rows before that (back to 2014-09). Dates are converted to ISO format (`YYYY-MM-DD`); amounts are numeric yen.
 
-Example output shape:
+Example output shape (a bare array, one object per row, newest first):
 
 ```json
-{
-  "timestamp": "2024-01-01T00:00:00.000Z",
-  "headers": ["日付", "合計", "預金・現金", "株式(現物)"],
-  "history": [
-    {
-      "date_text": "2024-01-01",
-      "total_yen": 1500,
-      "values": { "合計": 1500, "預金・現金": 1000, "株式(現物)": 500 }
-    }
-  ],
-  "meta": { "rows": 1 }
-}
+[
+  {
+    "date": "2024-01-01",
+    "total": 1500,
+    "deposit": 1000,
+    "stock": 500,
+    "fund": 0,
+    "crypto": 0,
+    "pension": 0,
+    "point": 0
+  }
+]
 ```
 
 ## Testing
