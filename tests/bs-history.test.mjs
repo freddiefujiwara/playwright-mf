@@ -67,38 +67,33 @@ describe("parseHistoryCsvText", () => {
 });
 
 describe("normalizeHistoryResult", () => {
-  it("should normalize parsed CSV data and convert dates to ISO format", () => {
+  it("should produce a bare array with English keys and ISO dates", () => {
     const rawResult = {
-      timestamp: "2024-01-01T00:00:00.000Z",
       headers: ["日付", "合計", "預金・現金", "株式(現物)"],
       rows: [
         ["2024/01/01", "1500", "1000", "500"],
         ["2023/12/31", "1200", "900", "300"],
       ],
     };
-    const expected = {
-      timestamp: "2024-01-01T00:00:00.000Z",
-      headers: ["日付", "合計", "預金・現金", "株式(現物)"],
-      history: [
-        {
-          date_text: "2024-01-01",
-          total_yen: 1500,
-          values: { 合計: 1500, "預金・現金": 1000, "株式(現物)": 500 },
-        },
-        {
-          date_text: "2023-12-31",
-          total_yen: 1200,
-          values: { 合計: 1200, "預金・現金": 900, "株式(現物)": 300 },
-        },
-      ],
-      meta: { rows: 2 },
-    };
+    const expected = [
+      { date: "2024-01-01", total: 1500, deposit: 1000, stock: 500 },
+      { date: "2023-12-31", total: 1200, deposit: 900, stock: 300 },
+    ];
     expect(normalizeHistoryResult(rawResult)).toEqual(expected);
+  });
+
+  it("should keep unknown columns under their Japanese header name", () => {
+    const rawResult = {
+      headers: ["日付", "合計", "新しい分類"],
+      rows: [["2024/01/01", "1500", "700"]],
+    };
+    expect(normalizeHistoryResult(rawResult)).toEqual([
+      { date: "2024-01-01", total: 1500, 新しい分類: 700 },
+    ]);
   });
 
   it("should map unparseable amounts to null and skip dateless rows", () => {
     const rawResult = {
-      timestamp: "2024-01-01T00:00:00.000Z",
       headers: ["日付", "合計", "暗号資産"],
       rows: [
         ["2024/01/01", "100", "―"],
@@ -106,39 +101,15 @@ describe("normalizeHistoryResult", () => {
         ["2023/12/31", "", "10"],
       ],
     };
-    const expected = {
-      timestamp: "2024-01-01T00:00:00.000Z",
-      headers: ["日付", "合計", "暗号資産"],
-      history: [
-        {
-          date_text: "2024-01-01",
-          total_yen: 100,
-          values: { 合計: 100, 暗号資産: null },
-        },
-        {
-          date_text: "2023-12-31",
-          total_yen: null,
-          values: { 合計: null, 暗号資産: 10 },
-        },
-      ],
-      meta: { rows: 2 },
-    };
+    const expected = [
+      { date: "2024-01-01", total: 100, crypto: null },
+      { date: "2023-12-31", total: null, crypto: 10 },
+    ];
     expect(normalizeHistoryResult(rawResult)).toEqual(expected);
   });
 
   it("should handle an empty table", () => {
-    const rawResult = {
-      timestamp: "2024-01-01T00:00:00.000Z",
-      headers: [],
-      rows: [],
-    };
-    const expected = {
-      timestamp: "2024-01-01T00:00:00.000Z",
-      headers: [],
-      history: [],
-      meta: { rows: 0 },
-    };
-    expect(normalizeHistoryResult(rawResult)).toEqual(expected);
+    expect(normalizeHistoryResult({ headers: [], rows: [] })).toEqual([]);
   });
 });
 
@@ -225,25 +196,10 @@ describe("runHistoryScrape", () => {
     );
     expect(readDownloadTextFn).toHaveBeenCalledWith({ fakeDownload: true });
     const logged = JSON.parse(logger.log.mock.calls[0][0]);
-    expect(logged.timestamp).toEqual(expect.any(String));
-    expect(logged).toEqual(
-      expect.objectContaining({
-        headers: ["日付", "合計", "預金・現金"],
-        history: [
-          {
-            date_text: "2024-01-01",
-            total_yen: 1500,
-            values: { 合計: 1500, "預金・現金": 1000 },
-          },
-          {
-            date_text: "2023-12-31",
-            total_yen: 1200,
-            values: { 合計: 1200, "預金・現金": 900 },
-          },
-        ],
-        meta: { rows: 2 },
-      })
-    );
+    expect(logged).toEqual([
+      { date: "2024-01-01", total: 1500, deposit: 1000 },
+      { date: "2023-12-31", total: 1200, deposit: 900 },
+    ]);
     expect(browser.close).toHaveBeenCalled();
   });
 
