@@ -25,6 +25,7 @@ const pageWithTitle = (title) => ({
   evaluate: vi.fn(async (fn, arg) => (arg === TITLE_SELECTOR ? title : undefined)),
   waitForTimeout: vi.fn().mockResolvedValue(undefined),
   click: vi.fn().mockResolvedValue(undefined),
+  reload: vi.fn().mockResolvedValue(undefined),
 });
 
 describe('parseDisplayedMonthTitle — garbled headings must not parse as a month', () => {

@@ -133,8 +133,25 @@ const waitForDisplayedMonth = async (page, previousTitle = null) => {
 // Moves the calendar one month at a time until the header shows the target
 // month. After every click it waits until the header settles on a new month,
 // so a slow re-render can never be mistaken for the target month.
+// One recovery per run: when the calendar header stays "Loading..." until
+// the wait times out (observed 2026-12-08 on moneyforward.com), reload the
+// page once and resume instead of failing the whole month. After a reload
+// the calendar resets to the current month, so navigation restarts from
+// there within the same click budget.
 const navigateToTargetMonth = async (page, target, logger = console) => {
-  let { title, displayed } = await waitForDisplayedMonth(page);
+  let reloaded = false;
+  const waitSettled = async (previousTitle) => {
+    try {
+      return await waitForDisplayedMonth(page, previousTitle);
+    } catch (err) {
+      if (reloaded) throw err;
+      reloaded = true;
+      logger.error(`Reloading once after timeout: ${err.message}`);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      return waitForDisplayedMonth(page);
+    }
+  };
+  let { title, displayed } = await waitSettled(null);
   let clicks = 0;
   while (monthIndex(displayed) !== monthIndex(target)) {
     if (clicks >= 240) {
@@ -149,7 +166,7 @@ const navigateToTargetMonth = async (page, target, logger = console) => {
     );
     await page.click(selector, { timeout: 30_000 });
     clicks += 1;
-    ({ title, displayed } = await waitForDisplayedMonth(page, title));
+    ({ title, displayed } = await waitSettled(title));
   }
   return displayed;
 };
