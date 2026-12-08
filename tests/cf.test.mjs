@@ -161,6 +161,7 @@ describe('cf.js', () => {
         screenshot: vi.fn().mockResolvedValue(undefined),
         click: vi.fn().mockResolvedValue(undefined),
         waitForLoadState: vi.fn().mockResolvedValue(undefined),
+        reload: vi.fn().mockResolvedValue(undefined),
       };
       mockContext = {
         newPage: vi.fn().mockResolvedValue(mockPage),
@@ -418,6 +419,58 @@ describe('cf.js', () => {
       expect(console.error).toHaveBeenCalledWith(
         'Verified: all 1 transactions belong to 2026-10.'
       );
+    });
+
+    it('should reload once when the header stays Loading... and then succeed', async () => {
+      mockPage.waitForTimeout = vi.fn().mockResolvedValue(undefined);
+      let reloaded = false;
+      mockPage.reload.mockImplementation(async () => { reloaded = true; });
+      mockPage.evaluate.mockImplementation(async (fn, arg) => {
+        if (arg === '.fc-header-title h2') {
+          // Until the reload the header never settles; afterwards it shows
+          // the target month right away.
+          return reloaded ? '2026/10/1 - 2026/10/31' : 'Loading...';
+        }
+        if (fn.toString().includes('querySelectorAll')) {
+          return {
+            timestamp: '2026-11-09T00:00:00.000Z',
+            transactions: [
+              {
+                date: '10/05',
+                content: 'Oct Tx',
+                amount_text: '-100円',
+                account: 'Bank',
+                category_main: 'Main',
+                category_sub: 'Sub',
+                memo: '',
+                is_transfer: false,
+              },
+            ],
+          };
+        }
+        return 10; // first row already belongs to October
+      });
+
+      await runCfScrape({ targetMonth: '2026-10' });
+
+      expect(mockPage.reload).toHaveBeenCalledTimes(1);
+      expect(console.error).toHaveBeenCalledWith(
+        'Verified: all 1 transactions belong to 2026-10.'
+      );
+    });
+
+    it('should still fail when the header stays Loading... after one reload', async () => {
+      mockPage.waitForTimeout = vi.fn().mockResolvedValue(undefined);
+      mockPage.evaluate.mockImplementation(async (fn, arg) => {
+        if (arg === '.fc-header-title h2') return 'Loading...';
+        return { timestamp: '2026-11-09T00:00:00.000Z', transactions: [] };
+      });
+
+      await expect(runCfScrape({ targetMonth: '2026-10' })).rejects.toThrow(
+        /Timed out waiting for the calendar month title/
+      );
+      expect(mockPage.reload).toHaveBeenCalledTimes(1);
+      expect(console.log).not.toHaveBeenCalled();
     });
   });
 
